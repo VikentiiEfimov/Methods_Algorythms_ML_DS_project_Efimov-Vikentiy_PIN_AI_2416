@@ -1,0 +1,10 @@
+Набор признаков,Кол-во признаков,Модель,ROC-AUC,PR-AUC,F1 (th=0.25),Precision,Recall,Время обучения (с)
+Baseline (Все признаки),56,LogisticRegression,0.6857,0.2478,0.2351,0.3279,0.1832,1.8
+Baseline (Все признаки),56,HistGradientBoosting,0.6835,0.2432,0.2276,0.3225,0.1759,8.6
+Baseline (Все признаки),56,RandomForest,0.6777,0.2393,0.1536,0.3806,0.0962,65.16
+DFS (Branch & Bound),8,LogisticRegression,0.6795,0.2397,0.2178,0.322,0.1645,0.32
+DFS (Branch & Bound),8,HistGradientBoosting,0.6784,0.2368,0.2159,0.3218,0.1625,3.23
+DFS (Branch & Bound),8,RandomForest,0.677,0.2368,0.191,0.3331,0.1339,24.13
+LASSO (L1),26,LogisticRegression,0.6855,0.2472,0.2337,0.3283,0.1814,0.67
+LASSO (L1),26,HistGradientBoosting,0.6838,0.2435,0.2291,0.3247,0.177,5.55
+LASSO (L1),26,RandomForest,0.6802,0.2407,0.1856,0.3574,0.1253,36.29
