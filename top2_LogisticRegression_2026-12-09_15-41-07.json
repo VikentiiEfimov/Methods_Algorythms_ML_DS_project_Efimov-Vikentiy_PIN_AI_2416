@@ -1,0 +1,54 @@
+{
+    "rank": 2,
+    "model_name": "LogisticRegression",
+    "created_at": "2026-12-09_15-41-07",
+    "feature_selection_method": "LASSO (L1)",
+    "selected_features_count": 26,
+    "selected_features": [
+        "age",
+        "whr",
+        "waist_height_ratio",
+        "trunk_fat_pct",
+        "sbp_mmHg",
+        "dbp_mmHg",
+        "hypertension",
+        "ldl_mgdl",
+        "hdl_mgdl",
+        "tg_mgdl",
+        "hba1c_pct",
+        "diabetes",
+        "diabetes_uncontrolled",
+        "cystatin_c_mgL",
+        "ckd",
+        "pack_years",
+        "sedentary",
+        "pa_met_h_wk",
+        "townsend",
+        "psychosocial_stress",
+        "family_history",
+        "preeclampsia",
+        "ancestry_SouthAsian",
+        "smoking_status_former",
+        "education_level_degree",
+        "education_level_none"
+    ],
+    "dataset_info": {
+        "total_samples": 500000,
+        "selection_subsample_rows": 8000,
+        "train_samples": 400000,
+        "test_samples": 100000,
+        "positive_class_ratio": 0.1211
+    },
+    "hyperparameters": {
+        "solver": "liblinear",
+        "C": 10.0
+    },
+    "test_metrics": {
+        "roc_auc": 0.6855,
+        "pr_auc": 0.2472,
+        "f1_score_th_025": 0.2335,
+        "precision": 0.3279,
+        "recall": 0.1813,
+        "threshold": 0.25
+    }
+}
