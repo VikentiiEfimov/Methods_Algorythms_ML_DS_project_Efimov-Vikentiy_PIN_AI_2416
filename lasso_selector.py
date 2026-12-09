@@ -42,7 +42,6 @@ class LassoFeatureSelector:
             solver="saga",
             max_iter=self.max_iter,
             random_state=self.random_state,
-            n_jobs=-1,
         )
 
         self.model_.fit(X_arr, y_arr)

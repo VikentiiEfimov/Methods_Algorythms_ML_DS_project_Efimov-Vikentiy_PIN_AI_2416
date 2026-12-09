@@ -1,0 +1,4 @@
+Алгоритм отбора,Кол-во признаков,ROC-AUC (val 2%),PR-AUC (val 2%),Время отбора (с),Отобранные признаки
+DFS (Branch & Bound),8,0.6274,0.1782,61.94,"age, whr, dbp_mmHg, ldl_mgdl, hdl_mgdl, tg_mgdl, diabetes, pack_years"
+LASSO (L1),26,0.6251,0.1946,0.07,"age, whr, waist_height_ratio, trunk_fat_pct, sbp_mmHg, dbp_mmHg, hypertension, ldl_mgdl, hdl_mgdl, tg_mgdl, hba1c_pct, diabetes, diabetes_uncontrolled, cystatin_c_mgL, ckd, pack_years, sedentary, pa_met_h_wk, townsend, psychosocial_stress, family_history, preeclampsia, ancestry_SouthAsian, smoking_status_former, education_level_degree, education_level_none"
+GP (Символьная регрессия),4,0.6107,0.1902,19.05,"age, whr, sbp_mmHg, hdl_mgdl"

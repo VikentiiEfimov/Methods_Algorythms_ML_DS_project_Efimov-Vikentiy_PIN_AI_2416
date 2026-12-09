@@ -1,5 +1,7 @@
 __pycache__/
 .ipynb_checkpoints/
-*.csv
+Circulation_2021_500k.csv
+circulation_preprocessed.csv
 .venv
 venv/
+*.pkl

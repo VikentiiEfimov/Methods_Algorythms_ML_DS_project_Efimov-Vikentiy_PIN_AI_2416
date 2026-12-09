@@ -1,6 +1,6 @@
 import numpy as np
 from sklearn.model_selection import train_test_split
-from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import roc_auc_score
 
 
@@ -18,7 +18,9 @@ class DFSFeatureSelector:
 
     def _evaluate_subset(self, X_tr, y_tr, X_val, y_val, indices):
         self.evaluations_ += 1
-        clf = LogisticRegression(C=np.inf, solver="lbfgs", max_iter=150)
+        clf = HistGradientBoostingClassifier(
+            max_iter=40, max_depth=4, learning_rate=0.08, random_state=self.random_state
+        )
         clf.fit(X_tr[:, indices], y_tr)
         preds = clf.predict_proba(X_val[:, indices])[:, 1]
         return roc_auc_score(y_val, preds)
@@ -45,7 +47,7 @@ class DFSFeatureSelector:
             single_scores.append((i, score))
 
         single_scores.sort(key=lambda x: x[1], reverse=True)
-        ordered_indices = [idx for idx, _ in single_scores] #[:20]]
+        ordered_indices = [idx for idx, _ in single_scores]
 
         self.selected_indices_ = [ordered_indices[0]]
         self.best_score_ = single_scores[0][1]
