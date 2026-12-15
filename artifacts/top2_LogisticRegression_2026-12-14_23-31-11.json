@@ -1,9 +1,9 @@
 {
     "rank": 2,
     "model_name": "LogisticRegression",
-    "created_at": "2026-12-09_22-07-18",
+    "created_at": "2026-12-14_23-31-11",
     "feature_selection_method": "LASSO (L1)",
-    "selected_features_count": 26,
+    "selected_features_count": 25,
     "selected_features": [
         "age",
         "whr",
@@ -24,7 +24,6 @@
         "sedentary",
         "pa_met_h_wk",
         "townsend",
-        "psychosocial_stress",
         "family_history",
         "preeclampsia",
         "ancestry_SouthAsian",
@@ -41,14 +40,17 @@
     },
     "hyperparameters": {
         "solver": "liblinear",
-        "C": 10.0
+        "C": 1.0
     },
     "test_metrics": {
         "roc_auc": 0.6855,
         "pr_auc": 0.2472,
-        "f1_score_th_025": 0.2335,
-        "precision": 0.3279,
-        "recall": 0.1813,
-        "threshold": 0.25
-    }
+        "f1_score": 0.3094,
+        "f1_score_at_0_25": 0.2333,
+        "precision": 0.2283,
+        "recall": 0.4801,
+        "threshold_tuned_cv": 0.15,
+        "threshold_baseline": 0.25
+    },
+    "threshold_tuned_cv": 0.15
 }
