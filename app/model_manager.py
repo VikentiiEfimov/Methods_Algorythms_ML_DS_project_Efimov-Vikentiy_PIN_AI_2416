@@ -4,10 +4,12 @@ import pickle
 import joblib
 import numpy as np
 import pandas as pd
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Set, Tuple
 
 
-# Точный список всех 56 признаков из вашего пайплайна с медианными/базовыми значениями
+DEFAULT_THRESHOLD: float = 0.16
+
+# Точный список всех 56 признаков из пайплайна с медианными/базовыми значениями
 DEFAULT_PATIENT_VALUES: Dict[str, Any] = {
     "age": 57.0, "sex_male": 0, "height_cm": 170.9, "weight_kg": 79.1,
     "bmi": 27.3, "waist_cm": 92.1, "hip_cm": 106.0, "whr": 0.87,
@@ -24,7 +26,7 @@ DEFAULT_PATIENT_VALUES: Dict[str, Any] = {
     "on_bp_meds": 0, "on_dm_meds": 0, "on_statin": 0,
     "early_menopause": 0, "gest_htn": 0, "gest_dm": 0,
     "preeclampsia": 0, "iugr": 0,
-    # Точные OHE-столбцы из вашего .json / .pkl
+    # Точные OHE-столбцы из .json / .pkl
     "ancestry_SouthAsian": 0,
     "smoking_status_former": 0,
     "smoking_status_never": 1,
@@ -38,7 +40,53 @@ DEFAULT_PATIENT_VALUES: Dict[str, Any] = {
     "income_bracket_>100k": 0
 }
 
-# Предзагруженные клинические профили на основе точных признаков датасета
+# Бинарные признаки (0 или 1) для корректного отображения в интерфейсе
+BINARY_FEATURES: Set[str] = {
+    "sex_male", "hypertension", "diabetes", "diabetes_uncontrolled", "ckd",
+    "sedentary", "psychosocial_stress", "family_history",
+    "on_bp_meds", "on_dm_meds", "on_statin",
+    "early_menopause", "gest_htn", "gest_dm", "preeclampsia", "iugr",
+    "ancestry_SouthAsian", "smoking_status_former", "smoking_status_never",
+    "education_level_NVQ/HNC/HND", "education_level_O/GCSE/CSE",
+    "education_level_degree", "education_level_none",
+    "income_bracket_31-52k", "income_bracket_52-100k",
+    "income_bracket_<18k", "income_bracket_>100k"
+}
+
+# Допустимые границы числовых признаков (на основе описательной статистики и квантилей)
+FEATURE_BOUNDS: Dict[str, Tuple[float, float]] = {
+    "age": (40.0, 85.0),
+    "height_cm": (140.0, 205.0),
+    "weight_kg": (31.0, 176.0),
+    "bmi": (16.0, 50.5),
+    "waist_cm": (60.0, 150.0),
+    "hip_cm": (70.0, 146.0),
+    "whr": (0.60, 1.31),
+    "waist_height_ratio": (0.29, 1.01),
+    "body_fat_pct": (5.0, 60.0),
+    "trunk_fat_pct": (5.0, 70.0),
+    "sbp_mmHg": (76.0, 210.0),
+    "dbp_mmHg": (45.0, 130.0),
+    "ldl_mgdl": (20.0, 260.0),
+    "hdl_mgdl": (20.0, 120.0),
+    "tg_mgdl": (30.0, 600.0),
+    "apoA_mgdl": (60.0, 250.0),
+    "apoB_mgdl": (40.0, 192.0),
+    "crp_mgL": (0.1, 15.0),
+    "lpa_nmolL": (1.0, 300.0),
+    "glucose_mgdl": (60.0, 175.0),
+    "hba1c_pct": (4.5, 8.7),
+    "creatinine_mgdl": (0.4, 2.2),
+    "cystatin_c_mgL": (0.4, 2.0),
+    "egfr_ckd_epi": (34.0, 200.0),
+    "pack_years": (0.0, 55.0),
+    "pa_met_h_wk": (0.0, 96.0),
+    "diet_score": (0.0, 7.0),
+    "townsend": (-10.0, 12.0),
+    "pct_life_in_uk": (0.0, 100.0)
+}
+
+# Предзагруженные клинические профили
 PRESET_PROFILES: Dict[str, Dict[str, Any]] = {
     "Профиль 1: Низкий риск (здоровый образ жизни)": {
         **DEFAULT_PATIENT_VALUES,
@@ -81,7 +129,7 @@ class ModelManager:
         self.feature_names: List[str] = []       # selected_features (для отображения в форме)
         self.selected_indices: List[int] = []    # selected_indices (для среза после scaler)
         self.all_features: List[str] = []        # all_features (56 признаков на вход scaler)
-        self.threshold: float = 0.16
+        self.threshold: float = DEFAULT_THRESHOLD
         self.json_meta: Dict[str, Any] = {}
 
     def load_model(self, filepath: str) -> Dict[str, Any]:
@@ -102,10 +150,9 @@ class ModelManager:
         self.feature_names = list(loaded["selected_features"])
         self.selected_indices = list(loaded["selected_indices"])
         self.all_features = list(loaded["all_features"])
-        self.threshold = float(loaded.get("threshold", 0.16))
+        self.threshold = float(loaded.get("threshold", DEFAULT_THRESHOLD))
         self.model_name = os.path.basename(filepath)
 
-        # Подгружаем одноимённый .json с метриками и гиперпараметрами, если он лежит рядом
         json_path = os.path.splitext(filepath)[0] + ".json"
         if os.path.exists(json_path):
             with open(json_path, "r", encoding="utf-8") as f:
@@ -128,19 +175,40 @@ class ModelManager:
             "test_metrics": self.json_meta.get("test_metrics", {})
         }
 
+    def _apply_ohe_if_needed(self, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Если на вход подан сырой CSV с текстовыми категориями (ancestry, smoking_status,
+        education_level, income_bracket), выполняет One-Hot Encoding перед сбором матрицы.
+        """
+        cat_cols = ["ancestry", "smoking_status", "education_level", "income_bracket"]
+        present_cats = [c for c in cat_cols if c in df.columns]
+        if not present_cats:
+            return df
+
+        df_encoded = pd.get_dummies(df, columns=present_cats, dtype=float)
+        return df_encoded
+
     def _prepare_matrix(self, df_raw: pd.DataFrame) -> np.ndarray:
         """
-        Собирает полную матрицу из 56 all_features, применяет scaler.transform()
-        и вырезает столбцы по selected_indices — идентично step_3_2_training.py.
+        Применяет OHE (если нужно), собирает полную матрицу из 56 all_features,
+        ограничивает выбросы, применяет scaler.transform() и вырезает selected_indices.
         """
-        full_df = pd.DataFrame(index=df_raw.index)
+        df_proc = self._apply_ohe_if_needed(df_raw)
+        full_df = pd.DataFrame(index=df_proc.index)
+
         for feat in self.all_features:
-            if feat in df_raw.columns:
-                full_df[feat] = pd.to_numeric(df_raw[feat], errors="coerce").fillna(
-                    DEFAULT_PATIENT_VALUES.get(feat, 0.0)
-                )
+            default_val = float(DEFAULT_PATIENT_VALUES.get(feat, 0.0))
+            if feat in df_proc.columns:
+                series = pd.to_numeric(df_proc[feat], errors="coerce").fillna(default_val)
             else:
-                full_df[feat] = float(DEFAULT_PATIENT_VALUES.get(feat, 0.0))
+                series = pd.Series(default_val, index=df_proc.index, dtype=float)
+
+            # Ограничение экстремальных выбросов по границам обучающей выборки
+            if feat in FEATURE_BOUNDS:
+                low, high = FEATURE_BOUNDS[feat]
+                series = series.clip(lower=low, upper=high)
+
+            full_df[feat] = series
 
         X_full = full_df[self.all_features].to_numpy(dtype=float)
 
@@ -184,6 +252,6 @@ class ModelManager:
         probs = self.model.predict_proba(X_ready)[:, 1]
         result_df = df.copy()
         result_df["ascvd_probability"] = np.round(probs, 4)
-        result_df["applied_threshold"] = th
+        result_df["applied_threshold"] = round(th, 3)
         result_df["predicted_class"] = (probs >= th).astype(int)
         return result_df

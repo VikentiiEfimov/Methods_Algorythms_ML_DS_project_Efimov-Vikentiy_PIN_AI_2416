@@ -45,3 +45,7 @@ class JsonActionLogger:
             return data[-limit:]
         except Exception:
             return []
+
+    def clear_logs(self) -> None:
+        with open(self.filepath, "w", encoding="utf-8") as f:
+            json.dump([], f, ensure_ascii=False, indent=2)

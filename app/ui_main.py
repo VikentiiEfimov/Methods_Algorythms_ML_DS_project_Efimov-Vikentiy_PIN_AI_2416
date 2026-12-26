@@ -3,7 +3,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+    QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
     QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QScrollArea,
     QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit,
@@ -11,7 +11,10 @@ from PySide6.QtWidgets import (
 )
 
 from logger import JsonActionLogger
-from model_manager import DEFAULT_PATIENT_VALUES, ModelManager, PRESET_PROFILES
+from model_manager import (
+    BINARY_FEATURES, DEFAULT_PATIENT_VALUES, DEFAULT_THRESHOLD,
+    FEATURE_BOUNDS, ModelManager, PRESET_PROFILES
+)
 
 
 class MedicalClassifierWindow(QMainWindow):
@@ -48,6 +51,8 @@ class MedicalClassifierWindow(QMainWindow):
             QPushButton:hover { background-color: #1d4ed8; }
             QPushButton#SecondaryBtn { background-color: #475569; }
             QPushButton#SecondaryBtn:hover { background-color: #334155; }
+            QPushButton#DangerBtn { background-color: #dc2626; }
+            QPushButton#DangerBtn:hover { background-color: #b91c1c; }
             QPushButton#SuccessBtn { background-color: #059669; font-size: 14px; padding: 10px 18px; }
             QPushButton#SuccessBtn:hover { background-color: #047857; }
             QLineEdit, QComboBox, QDoubleSpinBox {
@@ -77,7 +82,7 @@ class MedicalClassifierWindow(QMainWindow):
         self.threshold_spin.setRange(0.01, 0.99)
         self.threshold_spin.setSingleStep(0.01)
         self.threshold_spin.setDecimals(3)
-        self.threshold_spin.setValue(0.150)
+        self.threshold_spin.setValue(DEFAULT_THRESHOLD)
 
         self.model_status_lbl = QLabel("Модель не загружена")
         self.model_status_lbl.setStyleSheet("color: #dc2626; font-weight: bold;")
@@ -244,8 +249,14 @@ class MedicalClassifierWindow(QMainWindow):
         btn_export_log = QPushButton("Экспортировать копию JSON-лога...")
         btn_export_log.setObjectName("SecondaryBtn")
         btn_export_log.clicked.connect(self._export_logs)
+
+        btn_clear_log = QPushButton("Очистить журнал")
+        btn_clear_log.setObjectName("DangerBtn")
+        btn_clear_log.clicked.connect(self._clear_logs)
+
         bar.addWidget(btn_refresh)
         bar.addWidget(btn_export_log)
+        bar.addWidget(btn_clear_log)
         bar.addStretch()
         layout.addLayout(bar)
 
@@ -301,39 +312,67 @@ class MedicalClassifierWindow(QMainWindow):
         self.feature_inputs.clear()
 
         for feat in features:
-            spin = QDoubleSpinBox()
-            spin.setRange(-10000.0, 100000.0)
-            spin.setDecimals(3)
-            spin.setValue(float(DEFAULT_PATIENT_VALUES.get(feat, 0.0)))
+            default_val = float(DEFAULT_PATIENT_VALUES.get(feat, 0.0))
             lbl = QLabel(feat)
-            self.form_layout.addRow(lbl, spin)
-            self.feature_inputs[feat] = (lbl, spin)
+            if feat in BINARY_FEATURES:
+                widget = QComboBox()
+                widget.addItem("0 (Нет)", 0.0)
+                widget.addItem("1 (Да)", 1.0)
+                widget.setCurrentIndex(1 if int(default_val) == 1 else 0)
+            else:
+                widget = QDoubleSpinBox()
+                low, high = FEATURE_BOUNDS.get(feat, (-10000.0, 100000.0))
+                widget.setRange(low, high)
+                # Настраиваем адекватный шаг стрелок в зависимости от масштаба признака
+                if (high - low) <= 2.5:
+                    widget.setSingleStep(0.01)
+                    widget.setDecimals(3)
+                elif (high - low) <= 20.0:
+                    widget.setSingleStep(0.1)
+                    widget.setDecimals(2)
+                else:
+                    widget.setSingleStep(1.0)
+                    widget.setDecimals(2)
+                widget.setValue(default_val)
+            self.form_layout.addRow(lbl, widget)
+            self.feature_inputs[feat] = (lbl, widget)
+
+    def _set_widget_value(self, widget, val: float):
+        if isinstance(widget, QComboBox):
+            widget.setCurrentIndex(1 if int(round(val)) == 1 else 0)
+        else:
+            widget.setValue(float(val))
+
+    def _get_widget_value(self, widget) -> float:
+        if isinstance(widget, QComboBox):
+            return float(widget.currentData())
+        return float(widget.value())
 
     def _filter_features(self, text: str):
         query = text.strip().lower()
-        for feat, (lbl, spin) in self.feature_inputs.items():
+        for feat, (lbl, widget) in self.feature_inputs.items():
             visible = query in feat.lower()
             lbl.setVisible(visible)
-            spin.setVisible(visible)
+            widget.setVisible(visible)
 
     def _apply_preset(self):
         preset_name = self.preset_combo.currentText()
         values = PRESET_PROFILES[preset_name]
-        for feat, (_, spin) in self.feature_inputs.items():
+        for feat, (_, widget) in self.feature_inputs.items():
             if feat in values:
-                spin.setValue(float(values[feat]))
+                self._set_widget_value(widget, values[feat])
         self.logger.log("APPLY_PRESET", "SUCCESS", {"preset": preset_name})
         self._refresh_logs_view()
 
     def _reset_inputs(self):
-        for feat, (_, spin) in self.feature_inputs.items():
-            spin.setValue(float(DEFAULT_PATIENT_VALUES.get(feat, 0.0)))
+        for feat, (_, widget) in self.feature_inputs.items():
+            self._set_widget_value(widget, DEFAULT_PATIENT_VALUES.get(feat, 0.0))
         self.logger.log("RESET_INPUTS", "SUCCESS")
         self._refresh_logs_view()
 
     def _on_predict_single(self):
         try:
-            user_data = {feat: spin.value() for feat, (_, spin) in self.feature_inputs.items()}
+            user_data = {feat: self._get_widget_value(widget) for feat, (_, widget) in self.feature_inputs.items()}
             th = self.threshold_spin.value()
             res = self.manager.predict_single(user_data, custom_threshold=th)
 
@@ -357,7 +396,7 @@ class MedicalClassifierWindow(QMainWindow):
             self.logger.log("PREDICT_SINGLE", "SUCCESS", {
                 "model": self.manager.model_name,
                 "result": res,
-                "sample_features": {k: user_data[k] for k in list(user_data)[:6]}
+                "input_features": user_data
             })
             self._refresh_logs_view()
         except Exception as e:
@@ -369,12 +408,13 @@ class MedicalClassifierWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Выберите CSV-файл", "", "CSV Files (*.csv)")
         if not path:
             return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             df_res = self.manager.predict_batch_csv(path, custom_threshold=self.threshold_spin.value())
             self.batch_result_df = df_res
             self.btn_export_csv.setEnabled(True)
 
-            preview = df_res.head(100)
+            preview = df_res.head(100).reset_index(drop=True)
             self.batch_table.setRowCount(len(preview))
             self.batch_table.setColumnCount(len(preview.columns))
             self.batch_table.setHorizontalHeaderLabels(list(preview.columns))
@@ -397,13 +437,16 @@ class MedicalClassifierWindow(QMainWindow):
             self.logger.log("PREDICT_BATCH", "ERROR", {"file": path, "error": str(e)})
             self._refresh_logs_view()
             QMessageBox.critical(self, "Ошибка пакетной обработки", str(e))
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _on_export_batch(self):
         if self.batch_result_df is None:
             return
         save_path, _ = QFileDialog.getSaveFileName(self, "Сохранить отчёт", "predictions_report.csv", "CSV Files (*.csv)")
         if save_path:
-            self.batch_result_df.to_csv(save_path, index=False)
+            # utf-8-sig обеспечивает корректное открытие кириллицы в Excel на Windows
+            self.batch_result_df.to_csv(save_path, index=False, encoding="utf-8-sig")
             self.logger.log("EXPORT_BATCH_CSV", "SUCCESS", {"saved_to": save_path})
             self._refresh_logs_view()
             QMessageBox.information(self, "Готово", f"Результаты сохранены в:\n{save_path}")
@@ -437,6 +480,17 @@ class MedicalClassifierWindow(QMainWindow):
             logs = self.logger.get_recent_logs(limit=10000)
             with open(save_path, "w", encoding="utf-8") as f:
                 json.dump(logs, f, ensure_ascii=False, indent=2)
+            self.logger.log("EXPORT_LOGS", "SUCCESS", {"saved_to": save_path})
+            self._refresh_logs_view()
             QMessageBox.information(self, "Экспорт завершён", f"Лог сохранён:\n{save_path}")
 
+    def _clear_logs(self):
+        reply = QMessageBox.question(
+            self, "Подтверждение", "Очистить весь журнал действий?",
+            QMessageBox.Yes | QMessageBox.No
+        )
+        if reply == QMessageBox.Yes:
+            self.logger.clear_logs()
+            self.logger.log("CLEAR_LOGS", "SUCCESS")
+            self._refresh_logs_view()
 
